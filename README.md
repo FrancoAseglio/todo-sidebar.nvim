@@ -8,7 +8,15 @@ A lightweight, persistent TODO sidebar for Neovim that helps you manage tasks wi
 - **Persistent Storage**: TODOs are automatically saved to disk and restored between sessions
 - **Task Management**: Check off completed items, pin important tasks, and organize your workflow
 - **Intuitive Controls**: Simple keyboard shortcuts for all operations
+- **Clear Completed**: Quickly remove all completed items with one command
+- **Undo Support**: Undo deletions, edits, and clear operations (stores last 10 operations)
 - **Auto-close**: Sidebar closes automatically when you navigate away
+- **Auto-resize**: Window automatically repositions when terminal is resized
+- **Smart Help**: Help menu auto-shows when list is empty, toggles on demand
+- **Delete Confirmation**: Optional confirmation before deleting items (configurable)
+- **Custom Keymaps**: Fully configurable keyboard shortcuts
+- **Custom Highlights**: Configurable color schemes for different TODO states
+- **Text Truncation**: Long TODOs are automatically truncated to fit sidebar width
 - **Error Handling**: Robust error handling with user-friendly notifications
 - **Input Validation**: Protects against invalid inputs and edge cases
 
@@ -59,9 +67,33 @@ The plugin comes with sensible defaults, but you can customize it to fit your pr
 require("todo-sidebar").setup({
   width = 40,                -- Width of the floating sidebar (min: 20, max: 200)
   position = "right",        -- Sidebar position: "left" or "right"
-  border = "rounded",        -- Border style: "rounded", "single", "double", "solid", "shadow", etc.
+  border = "rounded",        -- Border style: "rounded", "single", "double", "solid", "shadow", "none"
   title = " CHECK LIST ",    -- Title displayed at the top of the window
   persist_file = vim.fn.stdpath("data") .. "/todo_sidebar.json", -- Storage file path
+  pin_icon = "",          -- Icon for pinned items
+  confirm_delete = true,     -- Ask for confirmation before deleting items
+  auto_show_help = true,     -- Automatically show help when list is empty
+
+  -- Custom highlight groups
+  highlights = {
+    done = "Comment",        -- Highlight for completed TODOs
+    pinned = "Special",      -- Highlight for pinned TODOs
+    normal = nil,            -- Highlight for normal TODOs (nil = default)
+  },
+
+  -- Custom keymaps
+  keymaps = {
+    toggle = "<leader>td",   -- Global toggle keymap
+    quit = "q",
+    toggle_check = "x",
+    add = "a",
+    delete = "d",
+    pin = "p",
+    edit = "e",
+    help = "?",
+    clear_completed = "c",
+    undo = "u",
+  },
 })
 ```
 
@@ -74,28 +106,13 @@ require("todo-sidebar").setup({
 | `border` | `string` | `"rounded"` | Border style (any valid Neovim border) |
 | `title` | `string` | `" CHECK LIST "` | Window title text |
 | `persist_file` | `string` | `stdpath("data")/todo_sidebar.json` | Path to the storage file |
-
-### Advanced Configuration Examples
-
-**Minimal look with left-side placement:**
-```lua
-require("todo-sidebar").setup({
-  width = 35,
-  position = "left",
-  border = "single",
-  title = " Tasks ",
-})
-```
-
-**Wide sidebar with custom storage:**
-```lua
-require("todo-sidebar").setup({
-  width = 60,
-  position = "right",
-  border = "double",
-  persist_file = vim.fn.expand("~/.config/nvim/todos.json"),
-})
-```
+| `pin_icon` | `string` | `""` | Icon for pinned items |
+| `confirm_delete` | `boolean` | `true` | Ask for confirmation before deleting |
+| `auto_show_help` | `boolean` | `true` | Auto-show help when list is empty |
+| `highlights.done` | `string` | `"Comment"` | Highlight group for completed TODOs |
+| `highlights.pinned` | `string` | `"Special"` | Highlight group for pinned TODOs |
+| `highlights.normal` | `string\|nil` | `nil` | Highlight group for normal TODOs |
+| `keymaps.*` | `string` | Various | Customizable keybindings (see below) |
 
 ## 🎮 Usage
 
@@ -113,16 +130,20 @@ Once the sidebar is open, use these keys to manage your TODOs:
 |-----|--------|-------------|
 | `a` | Add TODO | Create a new TODO item |
 | `x` | Toggle Check | Mark TODO as done/undone |
-| `d` | Delete TODO | Remove the selected TODO item |
+| `d` | Delete TODO | Remove the selected TODO item (with confirmation) |
 | `p` | Toggle Pin | Pin/unpin TODO (pinned items appear at the top) |
 | `e` | Edit TODO | Edit the text of the selected TODO |
+| `c` | Clear Done | Remove all completed TODOs |
+| `u` | Undo | Undo last delete, edit, or clear operation |
 | `q` | Quit | Close the sidebar |
 | `?` | Help Menu | Toggle the help menu display |
+
+**Note:** All keybindings are customizable via the `keymaps` configuration option.
 
 ### TODO Item Features
 
 - **Checkboxes**: Visual indicators (☐/☑) for completed/pending tasks
-- **Pinning**: Pin important tasks with 📌 to keep them at the top of your list
+- **Pinning**: Pin important tasks with  indicator to keep them at the top of your list
 - **Unique IDs**: Each TODO gets a unique numeric ID for easy reference
 - **Persistence**: All TODOs are automatically saved and restored between sessions
 - **Highlighting**: Completed items are dimmed, pinned items are highlighted
@@ -209,15 +230,3 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 - Inspired by the need for simple task management within Neovim
 - Built using Neovim's floating window API
 - Thanks to the Neovim community for excellent documentation and examples
-
-## 🐛 Known Issues
-
-None at the moment! If you find a bug, please [report it](https://github.com/FrancoAseglio/fuffa/issues).
-
-## 💡 Tips
-
-- Use pinning (`p`) to keep important tasks at the top of your list
-- Completed items are automatically styled differently to reduce visual clutter
-- The sidebar auto-closes when you switch buffers, keeping your workflow smooth
-- TODO items have a 500 character limit to maintain the clean, minimal look
-- Press `?` in the sidebar to quickly review available commands

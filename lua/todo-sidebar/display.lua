@@ -6,6 +6,7 @@ local M = {}
 
 -- State for help display
 local showing_help = false
+local auto_shown_help = false -- Track if help was auto-shown
 local ns_id = api.nvim_create_namespace("todo_sidebar")
 
 -- Centers text within the sidebar window
@@ -21,34 +22,75 @@ end
 -- Help menu lines
 local HELP_LINES = vim.tbl_map(center, {
 	"┌────── HELP ──────┐",
-	"│ x → Mark Done    │",
 	"│ a → Add New ToDo │",
 	"│ d → Delete ToDo  │",
-	"│ p → Toggle Pin   │",
 	"│ e → Edit Text    │",
+	"│ x → Mark Done    │",
+	"│ p → Pin/UnPin    │",
+	"│ c → Clear Done   │",
+	"│ u → Undo Action  │",
 	"│ q → Quit         │",
-	"│ ? → Show Help    │",
+	"│ ? → Toggle Help  │",
 	"└──────────────────┘",
 })
+
+--- Truncates text if it exceeds available width
+--- @param text string Text to truncate
+--- @param max_width number Maximum width
+--- @return string Truncated text
+local function truncate_text(text, max_width)
+	local display_width = vim.fn.strdisplaywidth(text)
+	if display_width <= max_width then
+		return text
+	end
+
+	-- Truncate and add ellipsis
+	local truncated = ""
+	local width = 0
+	for char in text:gmatch(".") do
+		local char_width = vim.fn.strdisplaywidth(char)
+		if width + char_width > max_width - 1 then
+			break
+		end
+		truncated = truncated .. char
+		width = width + char_width
+	end
+	return truncated .. "…"
+end
 
 --- Builds the full list of lines to display in the sidebar, including todos and help/hint
 --- @return table, table Display lines and sorted TODO items
 function M.get_display_lines()
 	local lines = {}
 	local sorted = todo.get_sorted()
+	local win_width = config.get_value("width") or config.defaults.width or 40
+	local max_text_width = win_width - 10
+	local pin_icon = config.get_value("pin_icon") or config.defaults.pin_icon
 
 	for _, item in ipairs(sorted) do
 		local checkbox = item.done and "☑" or "☐"
-		local pin_icon = item.pinned and " " or ""
-		local text = item.text
+		local pin = item.pinned and pin_icon or ""
+		local text = truncate_text(item.text, max_text_width)
 		assert(item.id, "TODO item missing id")
-		local line = string.format("%2d. %s %s%s", item.id, checkbox, pin_icon, text)
+		local line = string.format("%2d. %s %s%s", item.id, checkbox, pin, text)
 		table.insert(lines, line)
 	end
 
 	if #sorted == 0 then
 		local empty_buff = center(" All clear — enjoy the calm!")
 		table.insert(lines, empty_buff)
+	end
+
+	-- Auto-show help when empty
+	if #sorted == 0 and config.get_value("auto_show_help") and not showing_help then
+		showing_help = true
+		auto_shown_help = true
+	end
+
+	-- Auto-hide help when items are added (only if it was auto-shown)
+	if #sorted > 0 and auto_shown_help and showing_help then
+		showing_help = false
+		auto_shown_help = false
 	end
 
 	if showing_help then
@@ -74,13 +116,15 @@ end
 --- @param todo_item table The TODO item to get highlight for
 --- @return string|nil Highlight group name or nil
 local function get_highlight_group(todo_item)
+	local highlights = config.get_value("highlights") or config.defaults.highlights
+
 	if todo_item.done then
-		return "Comment"
+		return highlights.done
 	end
 	if todo_item.pinned then
-		return "Special"
+		return highlights.pinned
 	end
-	return nil
+	return highlights.normal
 end
 
 --- Renders the current state of the TODO list in the floating window
@@ -114,6 +158,10 @@ end
 --- Toggle help display
 function M.toggle_help()
 	showing_help = not showing_help
+	-- Clear auto-shown flag when manually toggled
+	if showing_help then
+		auto_shown_help = false
+	end
 end
 
 --- Get namespace ID for highlights

@@ -3,7 +3,7 @@ local config = require("todo-sidebar.config")
 local todo = require("todo-sidebar.todo")
 local window = require("todo-sidebar.window")
 local keymaps = require("todo-sidebar.keymaps")
-local display = require("todo-sidebar.display")
+local actions = require("todo-sidebar.actions")
 
 local M = {}
 
@@ -20,14 +20,14 @@ function M.setup(opts)
 		vim.notify("TODO Sidebar: Configuration error: " .. tostring(err), vim.log.levels.ERROR)
 		return
 	end
-	
+
 	-- Initialize TODO storage
 	local init_ok, init_err = pcall(todo.init)
 	if not init_ok then
 		vim.notify("TODO Sidebar: Initialization error: " .. tostring(init_err), vim.log.levels.ERROR)
 		return
 	end
-	
+
 	-- Set up global keymaps
 	keymaps.setup_global_keymaps(function()
 		M.toggle()
@@ -49,24 +49,14 @@ function M.open()
 		close = function()
 			M.close()
 		end,
-		toggle_check = function()
-			M.toggle_check()
-		end,
-		add_item = function()
-			M.add_item()
-		end,
-		delete_item = function()
-			M.delete_item()
-		end,
-		toggle_pin = function()
-			M.toggle_pin()
-		end,
-		edit_item = function()
-			M.edit_item()
-		end,
-		show_help = function()
-			M.show_help()
-		end,
+		toggle_check = actions.toggle_check,
+		add_item = actions.add_item,
+		delete_item = actions.delete_item,
+		toggle_pin = actions.toggle_pin,
+		edit_item = actions.edit_item,
+		show_help = actions.show_help,
+		clear_completed = actions.clear_completed,
+		undo = actions.undo,
 	}
 
 	-- Create window with error handling
@@ -75,7 +65,7 @@ function M.open()
 	end, function()
 		M.close()
 	end)
-	
+
 	if not ok then
 		vim.notify("TODO Sidebar: Failed to open window: " .. tostring(err), vim.log.levels.ERROR)
 	end
@@ -86,142 +76,19 @@ function M.close()
 	window.close()
 end
 
---- Toggle current line's TODO checkbox
-function M.toggle_check()
-	if not window.is_valid() then
-		return
-	end
-
-	local line = window.get_cursor_line()
-	if not line then
-		return
-	end
-
-	local real_index = todo.get_index_from_sorted_position(line)
-
-	if real_index then
-		todo.toggle_done(real_index)
-		window.render()
-	end
-end
-
---- Add a new TODO via input prompt
-function M.add_item()
-	vim.ui.input({ prompt = "New TODO: " }, function(input)
-		if input and input ~= "" then
-			-- Validate input length
-			if #input > 500 then
-				vim.notify("TODO Sidebar: TODO text is too long (max 500 characters)", vim.log.levels.WARN)
-				return
-			end
-			
-			-- Trim whitespace
-			input = input:match("^%s*(.-)%s*$")
-			
-			if input ~= "" then
-				local ok, err = pcall(todo.add, input)
-				if ok then
-					window.render()
-				else
-					vim.notify("TODO Sidebar: Failed to add item: " .. tostring(err), vim.log.levels.ERROR)
-				end
-			end
-		end
-	end)
-end
-
---- Delete the selected TODO
-function M.delete_item()
-	if not window.is_valid() then
-		return
-	end
-
-	local line = window.get_cursor_line()
-	if not line then
-		return
-	end
-
-	local real_index = todo.get_index_from_sorted_position(line)
-
-	if real_index then
-		todo.delete(real_index)
-		window.render()
-	end
-end
-
---- Toggles the pinned state of the TODO item under the cursor
-function M.toggle_pin()
-	if not window.is_valid() then
-		return
-	end
-
-	local line = window.get_cursor_line()
-	if not line then
-		return
-	end
-
-	local real_index = todo.get_index_from_sorted_position(line)
-
-	if real_index then
-		todo.toggle_pin(real_index)
-		window.render()
-	end
-end
-
---- Edit selected TODO item
-function M.edit_item()
-	if not window.is_valid() then
-		return
-	end
-
-	local line = window.get_cursor_line()
-	if not line then
-		return
-	end
-
-	local real_index = todo.get_index_from_sorted_position(line)
-
-	if real_index then
-		local todos = todo.get_all()
-		if todos[real_index] then
-			vim.ui.input({
-				prompt = "Edit TODO: ",
-				default = todos[real_index].text,
-			}, function(input)
-				if input and input ~= "" then
-					-- Validate input length
-					if #input > 500 then
-						vim.notify("TODO Sidebar: TODO text is too long (max 500 characters)", vim.log.levels.WARN)
-						return
-					end
-					
-					-- Trim whitespace
-					input = input:match("^%s*(.-)%s*$")
-					
-					if input ~= "" then
-						local ok, err = pcall(todo.update_text, real_index, input)
-						if ok then
-							window.render()
-						else
-							vim.notify("TODO Sidebar: Failed to update item: " .. tostring(err), vim.log.levels.ERROR)
-						end
-					end
-				end
-			end)
-		end
-	end
-end
+--- Public API exposed for direct usage (optional)
+M.toggle_check = actions.toggle_check
+M.add_item = actions.add_item
+M.delete_item = actions.delete_item
+M.toggle_pin = actions.toggle_pin
+M.edit_item = actions.edit_item
+M.clear_completed = actions.clear_completed
+M.undo = actions.undo
+M.show_help = actions.show_help
 
 --- Force re-rendering of the sidebar
 function M.render()
 	window.render()
 end
 
---- Show or hide the help popup
-function M.show_help()
-	display.toggle_help()
-	window.render()
-end
-
 return M
-

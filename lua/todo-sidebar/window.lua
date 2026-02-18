@@ -74,6 +74,23 @@ local function setup_auto_close(buffer, close_callback)
 	})
 end
 
+--- Sets up window resize handling to reposition the window
+local function setup_resize_handler()
+	local resize_group = api.nvim_create_augroup("TodoSidebarResize", { clear = true })
+
+	api.nvim_create_autocmd("VimResized", {
+		group = resize_group,
+		callback = function()
+			if M.is_valid() then
+				-- Update window configuration on resize
+				api.nvim_win_set_config(win, get_window_config())
+				-- Re-render to adjust line wrapping if needed
+				display.render(buf)
+			end
+		end,
+	})
+end
+
 --- Creates and opens the floating sidebar window
 --- @param keymap_callback function|nil Callback to set up buffer keymaps
 --- @param close_callback function|nil Callback to execute when closing
@@ -95,6 +112,9 @@ function M.create(keymap_callback, close_callback)
 	-- Set up auto-close behavior
 	setup_auto_close(buf, close_callback)
 
+	-- Set up resize handler
+	setup_resize_handler()
+
 	-- Initial render
 	display.render(buf)
 
@@ -107,6 +127,9 @@ function M.close()
 		api.nvim_win_close(win, true)
 		win = nil
 		buf = nil
+
+		-- Clean up resize autocmd
+		pcall(api.nvim_del_augroup_by_name, "TodoSidebarResize")
 	end
 end
 
@@ -119,10 +142,27 @@ function M.get_cursor_line()
 	return api.nvim_win_get_cursor(win)[1]
 end
 
+--- Adjust cursor position to stay within valid lines
+--- @param num_items number Number of TODO items
+function M.adjust_cursor(num_items)
+	if not M.is_valid() then
+		return
+	end
+
+	local current_line = api.nvim_win_get_cursor(win)[1]
+
+	-- If cursor is beyond the number of items, move it back
+	if current_line > num_items and num_items > 0 then
+		api.nvim_win_set_cursor(win, {num_items, 0})
+	elseif num_items == 0 then
+		-- Move to first line when empty
+		api.nvim_win_set_cursor(win, {1, 0})
+	end
+end
+
 --- Force re-render of the window content
 function M.render()
 	display.render(buf)
 end
 
 return M
-
