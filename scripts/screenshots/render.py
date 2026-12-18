@@ -39,8 +39,6 @@ FALLBACK_FONTS = [
 # name -> (keys typed after the demo opens, description)
 SCENARIOS = {
     "overview": ([], "Sidebar with pinned, done and truncated items"),
-    "add": (["a", "Benchmark startup time"], "Adding an item"),
-    "help": ([], "Help menu on an empty list"),
 }
 
 

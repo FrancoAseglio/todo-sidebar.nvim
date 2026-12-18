@@ -76,10 +76,6 @@ With `scope = "project"`, the list follows your working directory: each project 
 
 `:TodoSidebar` toggles the sidebar; its subcommands are `open`, `close`, `add [text]`, `clear`, `undo` and `redo`.
 
-| Adding an item | Help menu on an empty list |
-|:---:|:---:|
-| ![The "New TODO:" prompt in the command line while the sidebar is open](assets/screenshots/add.png) | ![An empty sidebar showing "All clear — enjoy the calm!" and the help menu with the sidebar keys](assets/screenshots/help.png) |
-
 ## 📁 Storage
 
 Lists are saved as plain JSON after every change: in `persist_file`, or in `project_dir` for project lists. Saves are atomic, and changes made by another Neovim instance are picked up instead of overwritten.
