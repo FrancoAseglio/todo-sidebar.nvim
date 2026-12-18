@@ -6,29 +6,39 @@ local M = {}
 --- @param buf number Buffer handle
 --- @param actions table Table of action functions
 function M.setup_buffer_keymaps(buf, actions)
-	local opts = { buffer = buf, silent = true }
-	local keymaps = config.get_value("keymaps") or config.defaults.keymaps
+	local keymaps = config.get_value("keymaps")
 
-	vim.keymap.set("n", keymaps.quit, actions.close, opts)
-	vim.keymap.set("n", keymaps.toggle_check, actions.toggle_check, opts)
-	vim.keymap.set("n", keymaps.add, actions.add_item, opts)
-	vim.keymap.set("n", keymaps.delete, actions.delete_item, opts)
-	vim.keymap.set("n", keymaps.pin, actions.toggle_pin, opts)
-	vim.keymap.set("n", keymaps.edit, actions.edit_item, opts)
-	vim.keymap.set("n", keymaps.help, actions.show_help, opts)
-	vim.keymap.set("n", keymaps.clear_completed, actions.clear_completed, opts)
-	vim.keymap.set("n", keymaps.undo, actions.undo, opts)
+	-- A keymap set to false (or nil) is skipped, so users can disable it
+	local function map(lhs, fn, desc)
+		if lhs then
+			vim.keymap.set("n", lhs, fn, { buffer = buf, silent = true, desc = "TODO Sidebar: " .. desc })
+		end
+	end
+
+	map(keymaps.quit, actions.close, "Close")
+	map(keymaps.toggle_check, actions.toggle_check, "Mark done")
+	map(keymaps.add, actions.add_item, "Add")
+	map(keymaps.delete, actions.delete_item, "Delete")
+	map(keymaps.pin, actions.toggle_pin, "Pin/unpin")
+	map(keymaps.move_up, actions.move_up, "Move up")
+	map(keymaps.move_down, actions.move_down, "Move down")
+	map(keymaps.edit, actions.edit_item, "Edit")
+	map(keymaps.help, actions.show_help, "Toggle help")
+	map(keymaps.clear_completed, actions.clear_completed, "Clear done")
+	map(keymaps.undo, actions.undo, "Undo")
+	map(keymaps.redo, actions.redo, "Redo")
 end
 
 --- Set up global keymaps for the plugin
 --- @param toggle_callback function Callback to execute when toggling the sidebar
 function M.setup_global_keymaps(toggle_callback)
-	local keymaps = config.get_value("keymaps") or config.defaults.keymaps
+	local keymaps = config.get_value("keymaps")
 
-	vim.keymap.set("n", keymaps.toggle, toggle_callback, {
-		desc = "Toggle TODO Sidebar",
-	})
+	if keymaps.toggle then
+		vim.keymap.set("n", keymaps.toggle, toggle_callback, {
+			desc = "Toggle TODO Sidebar",
+		})
+	end
 end
 
 return M
-

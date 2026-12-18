@@ -1,94 +1,108 @@
 -- lua/todo-sidebar/init.lua
+-- Entry point. Kept light on purpose: setup() only stores the config and sets the
+-- global keymap; everything else is loaded the first time the sidebar is used.
 local config = require("todo-sidebar.config")
-local todo = require("todo-sidebar.todo")
-local window = require("todo-sidebar.window")
-local keymaps = require("todo-sidebar.keymaps")
-local actions = require("todo-sidebar.actions")
 
 local M = {}
+
+local configured = false
 
 -- ==========================
 -- Public Module Functions
 -- ==========================
 
 --- Setup the plugin with custom configuration
---- @param opts table|nil Optional configuration table
+--- @param opts TodoSidebar.Config|nil Optional configuration table
 function M.setup(opts)
-	-- Validate and setup configuration
-	local setup_ok, err = pcall(config.setup, opts)
-	if not setup_ok then
+	local ok, err = pcall(config.setup, opts)
+	if not ok then
 		vim.notify("TODO Sidebar: Configuration error: " .. tostring(err), vim.log.levels.ERROR)
 		return
 	end
+	configured = true
 
-	-- Initialize TODO storage
-	local init_ok, init_err = pcall(todo.init)
-	if not init_ok then
-		vim.notify("TODO Sidebar: Initialization error: " .. tostring(init_err), vim.log.levels.ERROR)
-		return
+	require("todo-sidebar.highlights").setup()
+	require("todo-sidebar.keymaps").setup_global_keymaps(M.toggle)
+end
+
+--- Makes the plugin usable without an explicit setup() call (e.g. from :TodoSidebar).
+--- Uses default options but does not create the global keymap.
+function M.ensure_setup()
+	if not configured then
+		config.setup()
+		configured = true
+		require("todo-sidebar.highlights").setup()
 	end
+end
 
-	-- Set up global keymaps
-	keymaps.setup_global_keymaps(function()
-		M.toggle()
-	end)
+--- Whether setup() (or ensure_setup()) has run
+--- @return boolean
+function M.is_configured()
+	return configured
 end
 
 --- Opens or closes the TODO sidebar window
 function M.toggle()
-	if window.is_valid() then
+	if require("todo-sidebar.window").is_valid() then
 		M.close()
 	else
 		M.open()
 	end
 end
 
---- Opens the TODO sidebar
+--- Opens the TODO sidebar (focuses it if already open)
 function M.open()
-	local keymap_actions = {
-		close = function()
-			M.close()
-		end,
-		toggle_check = actions.toggle_check,
-		add_item = actions.add_item,
-		delete_item = actions.delete_item,
-		toggle_pin = actions.toggle_pin,
-		edit_item = actions.edit_item,
-		show_help = actions.show_help,
-		clear_completed = actions.clear_completed,
-		undo = actions.undo,
-	}
+	M.ensure_setup()
+	local window = require("todo-sidebar.window")
+	if window.is_valid() then
+		local _, win = window.get_handles()
+		vim.api.nvim_set_current_win(win)
+		return
+	end
 
-	-- Create window with error handling
+	local actions = require("todo-sidebar.actions")
+	local keymap_actions = vim.tbl_extend("force", actions, { close = M.close })
+
 	local ok, err = pcall(window.create, function(buf)
-		keymaps.setup_buffer_keymaps(buf, keymap_actions)
-	end, function()
-		M.close()
-	end)
+		require("todo-sidebar.keymaps").setup_buffer_keymaps(buf, keymap_actions)
+	end, M.close)
 
 	if not ok then
 		vim.notify("TODO Sidebar: Failed to open window: " .. tostring(err), vim.log.levels.ERROR)
 	end
 end
 
---- Closes the floating sidebar window and cleans up state
+--- Closes the floating sidebar window
 function M.close()
-	window.close()
+	if package.loaded["todo-sidebar.window"] then
+		require("todo-sidebar.window").close()
+	end
 end
-
---- Public API exposed for direct usage (optional)
-M.toggle_check = actions.toggle_check
-M.add_item = actions.add_item
-M.delete_item = actions.delete_item
-M.toggle_pin = actions.toggle_pin
-M.edit_item = actions.edit_item
-M.clear_completed = actions.clear_completed
-M.undo = actions.undo
-M.show_help = actions.show_help
 
 --- Force re-rendering of the sidebar
 function M.render()
-	window.render()
+	require("todo-sidebar.window").render()
+end
+
+--- Public API exposed for direct usage (optional). Each loads the actions module on first call.
+for _, name in ipairs({
+	"toggle_check",
+	"add_item",
+	"add_text",
+	"delete_item",
+	"toggle_pin",
+	"move_up",
+	"move_down",
+	"edit_item",
+	"clear_completed",
+	"undo",
+	"redo",
+	"show_help",
+}) do
+	M[name] = function(...)
+		M.ensure_setup()
+		return require("todo-sidebar.actions")[name](...)
+	end
 end
 
 return M

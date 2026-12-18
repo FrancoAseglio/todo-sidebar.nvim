@@ -1,267 +1,319 @@
 -- lua/todo-sidebar/todo.lua
+local config = require("todo-sidebar.config")
 local persistence = require("todo-sidebar.persistence")
 local M = {}
 
+---@class TodoSidebar.Item
+---@field id integer Stable identifier
+---@field text string
+---@field done boolean
+---@field pinned boolean
+---@field created integer Unix timestamp
+
 -- Internal state
+---@type TodoSidebar.Item[]
 local todos = {}
-local undo_stack = {} -- Stack to store deleted items for undo
+local loaded_file = nil -- File the in-memory list came from
+local loaded_stamp = nil -- Modification stamp of that file when last loaded/saved
+local undo_stack = {} -- { label = string, snapshot = TodoSidebar.Item[] }
+local redo_stack = {}
 
---- Initialize TODOs from persistence layer
---- Loads all saved TODOs and ensures they have valid IDs
-function M.init()
-	todos = persistence.load_todos()
-
-	-- Ensure all todos have IDs
-	for i, todo_item in ipairs(todos) do
-		if not todo_item.id then
-			todo_item.id = i
+--- Cleans up loaded data: drops malformed entries and ensures unique numeric ids
+--- @param items table Raw items from disk
+--- @return TodoSidebar.Item[]
+local function normalize(items)
+	local result = {}
+	local max_id = 0
+	for _, item in ipairs(items) do
+		if type(item) == "table" and type(item.text) == "string" and item.text ~= "" then
+			table.insert(result, item)
+			if type(item.id) == "number" and item.id > max_id then
+				max_id = item.id
+			end
 		end
+	end
+
+	local seen = {}
+	for _, item in ipairs(result) do
+		if type(item.id) ~= "number" or seen[item.id] then
+			max_id = max_id + 1
+			item.id = max_id
+		end
+		seen[item.id] = true
+		item.done = item.done == true
+		item.pinned = item.pinned == true
+	end
+	return result
+end
+
+--- Reloads the list from disk if the storage file changed since we last read or wrote it:
+--- another Neovim instance saved, or the active file changed (project scope + new cwd).
+--- Undo history is dropped on reload, since it no longer describes the list.
+--- @return boolean True if the list was reloaded
+function M.sync()
+	local file = persistence.get_file()
+	local stamp = persistence.stamp(file)
+	if file == loaded_file and stamp == loaded_stamp then
+		return false
+	end
+
+	local items, ok = persistence.load_todos(file)
+	if not ok and file == loaded_file then
+		-- Unreadable or corrupt: keep the in-memory list rather than wiping it
+		loaded_stamp = stamp
+		return false
+	end
+
+	todos = normalize(items)
+	loaded_file, loaded_stamp = file, stamp
+	undo_stack, redo_stack = {}, {}
+	return true
+end
+
+--- Force a reload from disk
+function M.init()
+	loaded_file, loaded_stamp = nil, nil
+	M.sync()
+end
+
+--- Saves the list and remembers the file's new stamp so our own write isn't seen as external
+local function save()
+	if persistence.save_todos(todos, loaded_file) then
+		loaded_stamp = persistence.stamp(loaded_file)
 	end
 end
 
---- Get all todos in their original order
---- @return table List of all TODO items
-function M.get_all()
-	return todos
+--- Records the current list so the next change can be undone
+--- @param label string Description shown when undoing ("delete", "edit", ...)
+local function record(label)
+	table.insert(undo_stack, { label = label, snapshot = vim.deepcopy(todos) })
+	while #undo_stack > config.get_value("undo_levels") do
+		table.remove(undo_stack, 1)
+	end
+	redo_stack = {}
 end
 
---- Returns TODOs with pinned items first, preserving internal order
---- @return table Sorted list with pinned items at the top
-function M.get_sorted()
-	local sorted = {}
+--- Returns true if index points at an existing item (after syncing)
+local function valid_index(index)
+	M.sync()
+	return type(index) == "number" and todos[index] ~= nil
+end
 
-	-- Add pinned items first
+--- Pinned items first, otherwise in storage order (no sync)
+local function sorted_list()
+	local sorted = {}
 	for _, item in ipairs(todos) do
 		if item.pinned then
 			table.insert(sorted, item)
 		end
 	end
-
-	-- Add non-pinned items
 	for _, item in ipairs(todos) do
 		if not item.pinned then
 			table.insert(sorted, item)
 		end
 	end
-
 	return sorted
 end
 
---- Returns the next available numeric ID to assign to a new TODO item
---- @return number Next available ID
-local function get_next_id()
-	local max_id = 0
+--- Get all todos in storage order
+--- @return TodoSidebar.Item[]
+function M.get_all()
+	M.sync()
+	return todos
+end
 
-	for _, todo_item in ipairs(todos) do
-		if todo_item.id and todo_item.id > max_id then
-			max_id = todo_item.id
+--- Returns TODOs with pinned items first, preserving internal order
+--- @return TodoSidebar.Item[]
+function M.get_sorted()
+	M.sync()
+	return sorted_list()
+end
+
+--- Storage index of the item with the given id
+--- @param id integer
+--- @return integer|nil
+function M.index_of(id)
+	M.sync()
+	for i, item in ipairs(todos) do
+		if item.id == id then
+			return i
 		end
 	end
+	return nil
+end
 
-	return max_id + 1
+--- Display position (1-based, pinned first) of the item with the given id
+--- @param id integer
+--- @return integer|nil
+function M.position_of(id)
+	for pos, item in ipairs(M.get_sorted()) do
+		if item.id == id then
+			return pos
+		end
+	end
+	return nil
+end
+
+--- Maps a display position (cursor line) to the storage index
+--- @param line integer The line number in the sorted display
+--- @return integer|nil
+function M.get_index_from_sorted_position(line)
+	local selected = M.get_sorted()[line]
+	return selected and M.index_of(selected.id) or nil
 end
 
 --- Adds a new TODO item with the given text
---- @param text string The text content of the TODO item
+--- @param text string
+--- @return TodoSidebar.Item The new item
 function M.add(text)
 	if not text or text == "" then
 		error("TODO text cannot be empty")
 	end
+	M.sync()
 
-	table.insert(todos, {
-		id = get_next_id(),
-		text = text,
-		done = false,
-		pinned = false,
-		created = os.time(),
-	})
-	persistence.save_todos(todos)
+	local max_id = 0
+	for _, item in ipairs(todos) do
+		max_id = math.max(max_id, item.id)
+	end
+
+	record("add")
+	local item = { id = max_id + 1, text = text, done = false, pinned = false, created = os.time() }
+	table.insert(todos, item)
+	save()
+	return item
 end
 
 --- Deletes the TODO item at a given index
---- @param index number The index of the item to delete
+--- @param index integer
 function M.delete(index)
-	if not index or index < 1 or index > #todos then
+	if not valid_index(index) then
 		return
 	end
-
-	if todos[index] then
-		local deleted_item = vim.deepcopy(todos[index])
-		deleted_item._restore_index = index -- Store original position
-		table.insert(undo_stack, { type = "delete", item = deleted_item })
-
-		if #undo_stack > 10 then
-			table.remove(undo_stack, 1)
-		end
-
-		table.remove(todos, index)
-		persistence.save_todos(todos)
-	end
+	record("delete")
+	table.remove(todos, index)
+	save()
 end
 
---- Toggles the 'done' state of a TODO item at a given index
---- @param index number The index of the item to toggle
+--- Toggles the 'done' state of a TODO item
+--- @param index integer
 function M.toggle_done(index)
-	if not index or index < 1 or index > #todos then
+	if not valid_index(index) then
 		return
 	end
-
-	if todos[index] then
-		todos[index].done = not todos[index].done
-		persistence.save_todos(todos)
-	end
+	record(todos[index].done and "uncheck" or "check")
+	todos[index].done = not todos[index].done
+	save()
 end
 
---- Toggles the 'pinned' state of a TODO item at a given index
---- @param index number The index of the item to toggle
+--- Toggles the 'pinned' state of a TODO item
+--- @param index integer
 function M.toggle_pin(index)
-	if not index or index < 1 or index > #todos then
+	if not valid_index(index) then
 		return
 	end
-
-	if todos[index] then
-		todos[index].pinned = not todos[index].pinned
-		persistence.save_todos(todos)
-	end
+	record(todos[index].pinned and "unpin" or "pin")
+	todos[index].pinned = not todos[index].pinned
+	save()
 end
 
---- Updates the text of a TODO item at a given index
---- @param index number The index of the item to update
---- @param text string The new text content
+--- Updates the text of a TODO item
+--- @param index integer
+--- @param text string
 function M.update_text(index, text)
-	if not index or index < 1 or index > #todos then
+	if not valid_index(index) then
 		return
 	end
-
 	if not text or text == "" then
 		error("TODO text cannot be empty")
 	end
-
-	if todos[index] then
-		-- Save old text for undo
-		local old_text = todos[index].text
-		table.insert(undo_stack, {
-			type = "edit",
-			index = index,
-			old_text = old_text,
-			new_text = text,
-		})
-
-		-- Keep only last 10 undo operations
-		if #undo_stack > 10 then
-			table.remove(undo_stack, 1)
-		end
-
-		todos[index].text = text
-		persistence.save_todos(todos)
-	end
+	record("edit")
+	todos[index].text = text
+	save()
 end
 
---- Maps the current cursor line to the corresponding index in the original todos list
---- @param line number The line number in the sorted display
---- @return number|nil The index in the original todos list, or nil if not found
-function M.get_index_from_sorted_position(line)
-	local sorted = M.get_sorted()
-	local selected = sorted[line]
-
-	if not selected then
+--- Moves an item up or down in the displayed list. Items only move within
+--- their group: pinned items stay above unpinned ones.
+--- @param index integer Storage index of the item
+--- @param delta integer -1 to move up, 1 to move down
+--- @return integer|nil New display position, or nil if it can't move
+function M.move(index, delta)
+	if not valid_index(index) then
 		return nil
 	end
 
-	for i, item in ipairs(todos) do
-		if item == selected then
-			return i
+	local sorted = sorted_list()
+	local item = todos[index]
+	local pos
+	for i, entry in ipairs(sorted) do
+		if entry == item then
+			pos = i
+			break
 		end
 	end
 
-	return nil
+	local target = pos + delta
+	local other = sorted[target]
+	if not other or other.pinned ~= item.pinned then
+		return nil
+	end
+
+	record("move")
+	sorted[pos], sorted[target] = other, item
+	todos = sorted -- Storage order now matches display order
+	save()
+	return target
 end
 
 --- Clears all completed TODO items
---- @return number Number of items cleared
+--- @return integer Number of items cleared
 function M.clear_completed()
-	local initial_count = #todos
-	local cleared_items = {}
-
-	-- Collect and remove completed items
-	for i = #todos, 1, -1 do
-		if todos[i].done then
-			local item = vim.deepcopy(todos[i])
-			item._restore_index = i
-			table.insert(cleared_items, item)
-			table.remove(todos, i)
+	M.sync()
+	local remaining = {}
+	for _, item in ipairs(todos) do
+		if not item.done then
+			table.insert(remaining, item)
 		end
 	end
 
-	local cleared = initial_count - #todos
+	local cleared = #todos - #remaining
 	if cleared > 0 then
-		table.insert(undo_stack, { type = "clear", items = cleared_items })
-
-		if #undo_stack > 10 then
-			table.remove(undo_stack, 1)
-		end
-
-		persistence.save_todos(todos)
+		record(string.format("clear (%d item%s)", cleared, cleared > 1 and "s" or ""))
+		todos = remaining
+		save()
 	end
-
 	return cleared
 end
 
---- Undo the last delete, edit, or clear operation
+--- Moves a snapshot from one history stack to the other, applying it
+--- @param verb "undo"|"redo"
+local function travel(verb)
+	-- Sync first: a reload replaces the history tables
+	M.sync()
+	local from, to = undo_stack, redo_stack
+	if verb == "redo" then
+		from, to = redo_stack, undo_stack
+	end
+
+	local entry = table.remove(from)
+	if not entry then
+		return false, "Nothing to " .. verb
+	end
+	table.insert(to, { label = entry.label, snapshot = vim.deepcopy(todos) })
+	todos = entry.snapshot
+	save()
+	return true, (verb == "undo" and "Undid " or "Redid ") .. entry.label
+end
+
+--- Undo the last change
 --- @return boolean, string Success status and message
 function M.undo()
-	if #undo_stack == 0 then
-		return false, "Nothing to undo"
-	end
+	return travel("undo")
+end
 
-	local operation = table.remove(undo_stack)
-
-	if operation.type == "delete" then
-		-- Restore single deleted item
-		local item = operation.item
-		local restore_pos = item._restore_index or #todos + 1
-		item._restore_index = nil
-
-		-- Insert at original position if possible
-		if restore_pos > #todos then
-			table.insert(todos, item)
-		else
-			table.insert(todos, restore_pos, item)
-		end
-
-		persistence.save_todos(todos)
-		return true, "Restored 1 item"
-
-	elseif operation.type == "clear" then
-		-- Restore multiple cleared items
-		for _, item in ipairs(operation.items) do
-			local restore_pos = item._restore_index or #todos + 1
-			item._restore_index = nil
-
-			if restore_pos > #todos then
-				table.insert(todos, item)
-			else
-				table.insert(todos, restore_pos, item)
-			end
-		end
-
-		persistence.save_todos(todos)
-		return true, string.format("Restored %d item%s", #operation.items, #operation.items > 1 and "s" or "")
-
-	elseif operation.type == "edit" then
-		-- Restore old text
-		local index = operation.index
-
-		if index and todos[index] then
-			todos[index].text = operation.old_text
-			persistence.save_todos(todos)
-			return true, "Restored previous text"
-		else
-			return false, "Item no longer exists"
-		end
-	end
-
-	return false, "Unknown operation type"
+--- Redo the last undone change
+--- @return boolean, string Success status and message
+function M.redo()
+	return travel("redo")
 end
 
 return M
