@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 - Per-project lists with `scope = "project"`: each project (found via `root_markers`) gets its own list, and its name is shown in the title
 - Several Neovim instances can share a list: changes saved elsewhere are reloaded instead of overwritten
@@ -56,5 +58,6 @@ First release.
 - Auto-close when navigating away, and repositioning when the terminal is resized
 - Configurable width, position, border, title, pin icon, highlights and keymaps
 
-[Unreleased]: https://github.com/FrancoAseglio/todo-sidebar.nvim/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/FrancoAseglio/todo-sidebar.nvim/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/FrancoAseglio/todo-sidebar.nvim/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/FrancoAseglio/todo-sidebar.nvim/releases/tag/v0.1.0
