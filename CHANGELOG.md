@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - New `c` command to remove all completed TODOs at once
-- Press `u` to undo last delete, edit, or clear operation (stores last 10 operations)
+- Press `u` to undo and `<C-r>` to redo any change: add, edit, delete, check, pin, move and clear (last 50 by default, configurable via `undo_levels`)
 - All keyboard shortcuts are now customizable via `keymaps` config option
 - Configure colors for done, pinned, and normal TODOs via `highlights` option
 - Configurable Pin Icon
@@ -27,6 +27,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic directory creation for persistence file if it doesn't exist
 - Buffer modifiable state management during rendering
 - Support for vim-plug package manager in README
+- Test suite (`make test`) covering every module, run in CI on Neovim 0.10, stable and nightly
+- Per-project lists with `scope = "project"` (project found via `root_markers`, name shown in the title)
+- Several Neovim instances can share a list: changes made elsewhere are reloaded instead of overwritten
+- Move items up/down with `K`/`J`
+- `:TodoSidebar` command with `toggle`, `open`, `close`, `add [text]`, `clear`, `undo` and `redo` subcommands
+- `wrap` option to show long items in full instead of truncating them
+- Highlight groups `TodoSidebarDone`, `TodoSidebarPinned`, `TodoSidebarNormal`, `TodoSidebarTitle` and `TodoSidebarHint`
+- `:checkhealth todo-sidebar`
+- `:help todo-sidebar` documentation
+- LuaLS type annotations for the configuration (`TodoSidebar.Config`)
+- Keymaps can be disabled by setting them to `false`
 - Detailed troubleshooting section in README
 - Advanced configuration examples in README
 - Tips section for better user experience
@@ -34,6 +45,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - JSON format example in README
 
 ### Changed
+- **Requires Neovim 0.10 or newer**
+- Items are numbered by their position in the list instead of their internal id
+- The help hint is shown in the window's bottom border instead of the last buffer line, and the buffer no longer has padding lines
+- The sidebar height accounts for the tabline, statusline and `cmdheight`
+- `setup()` no longer reads the storage file or loads most modules; they load on first use
+- The cursor stays on an item after pinning or moving it, and moves to new items after adding
+- Undo messages now name the undone change (e.g. "Undid delete")
 - Help menu text updated from "Show Help" to "Toggle Help" for better clarity
 - Pin icon is now configurable
 - Help menu now includes new `c` (clear) and `u` (undo) commands
@@ -58,6 +76,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Text overflow for very long TODO items
 - Empty list UX (help now auto-shows to guide users)
 - Potential crash when persistence file is corrupted
+- `confirm_delete = false` and `auto_show_help = false` were ignored
+- Undoing "clear completed" restored items in the wrong order
+- Help menu ignored the configured `width` and custom keymaps
+- Truncation could split multi-byte (UTF-8) characters
+- Sidebar closed while a floating input prompt (snacks.input, dressing.nvim, noice) was open
+- Sidebar buffers were never freed after closing
+- Save file could be left empty if Neovim crashed mid-write (writes are now atomic)
+- `~` and environment variables in `persist_file` were not expanded
+- Items loaded without an id could get duplicate ids
+- The help hint ignored a remapped or disabled help key
+- Opening the sidebar with `border = "none"` failed because a title was set
 - Missing error handling in persistence layer
 - Buffer not being modifiable during rendering
 - Edge cases with missing directories for storage file

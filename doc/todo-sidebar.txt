@@ -1,0 +1,229 @@
+*todo-sidebar.txt*   A lightweight, persistent TODO sidebar for Neovim
+
+                                                                *todo-sidebar*
+==============================================================================
+CONTENTS                                               *todo-sidebar-contents*
+
+  1. Introduction ............................ |todo-sidebar-introduction|
+  2. Setup ................................... |todo-sidebar-setup|
+  3. Configuration ........................... |todo-sidebar-config|
+  4. Keymaps ................................. |todo-sidebar-keymaps|
+  5. Commands ................................ |todo-sidebar-commands|
+  6. Lua API ................................. |todo-sidebar-api|
+  7. Highlights .............................. |todo-sidebar-highlights|
+  8. Storage ................................. |todo-sidebar-storage|
+  9. Health .................................. |todo-sidebar-health|
+
+==============================================================================
+1. INTRODUCTION                                    *todo-sidebar-introduction*
+
+todo-sidebar.nvim shows a TODO list in a floating sidebar. Items can be
+added, edited, checked off, pinned to the top, reordered and deleted, and
+every change can be undone. The list is saved to disk after each change.
+
+Requires Neovim 0.10 or newer.
+
+==============================================================================
+2. SETUP                                                  *todo-sidebar-setup*
+
+                                                        *todo-sidebar.setup()*
+require("todo-sidebar").setup({opts})
+    Applies the configuration in {opts} (see |todo-sidebar-config|) and
+    creates the global toggle keymap. {opts} may be omitted to use the
+    defaults. `setup()` does not read the storage file; that happens the
+    first time the sidebar is used.
+
+    `setup()` is optional: |:TodoSidebar| and the Lua API work without it,
+    using the defaults, but then no global keymap is created.
+
+==============================================================================
+3. CONFIGURATION                                         *todo-sidebar-config*
+
+Defaults: >lua
+    require("todo-sidebar").setup({
+      width = 40,
+      position = "right",
+      border = "rounded",
+      title = " CHECK LIST ",
+      scope = "global",
+      persist_file = vim.fn.stdpath("data") .. "/todo_sidebar.json",
+      project_dir = vim.fn.stdpath("data") .. "/todo-sidebar",
+      root_markers = { ".git" },
+      pin_icon = " ",  -- Nerd Font pin icon (U+F435) followed by a space
+      wrap = false,
+      confirm_delete = true,
+      auto_show_help = true,
+      undo_levels = 50,
+      highlights = { done = "Comment", pinned = "Special", normal = nil },
+      keymaps = { ... },  -- see |todo-sidebar-keymaps|
+    })
+<
+                                                   *todo-sidebar-config-width*
+width ~
+    Width of the sidebar in columns, between 20 and 200. Shrinks to fit
+    when the editor is narrower.
+
+                                                *todo-sidebar-config-position*
+position ~
+    `"left"` or `"right"`.
+
+                                                  *todo-sidebar-config-border*
+border ~
+    Any border accepted by |nvim_open_win()|. The title and the help hint
+    are drawn in the border, so with `"none"` neither is shown.
+
+                                                   *todo-sidebar-config-title*
+title ~
+    Text of the window title. In project scope the project name is added.
+
+                                                   *todo-sidebar-config-scope*
+scope ~
+    `"global"`: a single list, stored in `persist_file`.
+    `"project"`: one list per project, stored in `project_dir`. The project
+    is found from the current working directory: the nearest parent
+    directory containing one of `root_markers`, or the working directory
+    itself if none does. The list switches when you |:cd| elsewhere.
+
+                                            *todo-sidebar-config-persist_file*
+persist_file ~
+    Storage file for the global list. `~` and environment variables are
+    expanded.
+
+                                             *todo-sidebar-config-project_dir*
+project_dir ~
+    Directory holding one storage file per project (project scope).
+
+                                            *todo-sidebar-config-root_markers*
+root_markers ~
+    List of file or directory names that mark a project root.
+
+                                                *todo-sidebar-config-pin_icon*
+pin_icon ~
+    Text shown before pinned items.
+
+                                                    *todo-sidebar-config-wrap*
+wrap ~
+    When `false`, long items are truncated with "…" to fit the sidebar.
+    When `true`, they wrap, with continuation lines aligned to the text.
+
+                                          *todo-sidebar-config-confirm_delete*
+confirm_delete ~
+    Ask "Delete '...'? (y/N)" before deleting an item.
+
+                                          *todo-sidebar-config-auto_show_help*
+auto_show_help ~
+    Show the help menu while the list is empty.
+
+                                             *todo-sidebar-config-undo_levels*
+undo_levels ~
+    How many changes can be undone. The history is kept per session and is
+    reset when the list is changed by another Neovim instance or when
+    switching projects.
+
+                                              *todo-sidebar-config-highlights*
+highlights ~
+    Groups that |todo-sidebar-highlights| link to: `done`, `pinned` and
+    `normal` (`nil` means no highlight).
+
+==============================================================================
+4. KEYMAPS                                              *todo-sidebar-keymaps*
+
+Set in `keymaps` in the configuration. Any keymap can be set to `false` to
+disable it. The help menu (`?`) always shows the keys actually in use.
+
+    Option            Default       Action ~
+    toggle            <leader>td    Toggle the sidebar (global mapping)
+    add               a             Add an item
+    delete            d             Delete the item under the cursor
+    edit              e             Edit the item under the cursor
+    toggle_check      x             Mark the item done/not done
+    pin               p             Pin/unpin the item
+    move_up           K             Move the item up
+    move_down         J             Move the item down
+    clear_completed   c             Remove all completed items
+    undo              u             Undo the last change
+    redo              <C-r>         Redo the last undone change
+    quit              q             Close the sidebar
+    help              ?             Toggle the help menu
+
+Pinned items are always listed first. Moving an item only moves it within
+its group: pinned items stay above unpinned ones.
+
+==============================================================================
+5. COMMANDS                                            *todo-sidebar-commands*
+
+                                                                *:TodoSidebar*
+:TodoSidebar [subcommand] [args]
+    Without a subcommand, toggles the sidebar. Subcommands:
+
+    toggle          Toggle the sidebar.
+    open            Open the sidebar, or focus it if it is already open.
+    close           Close the sidebar.
+    add [text]      Add an item with {text} without opening the sidebar.
+                    Without {text}, prompts for it.
+    clear           Remove all completed items.
+    undo            Undo the last change.
+    redo            Redo the last undone change.
+
+==============================================================================
+6. LUA API                                                  *todo-sidebar-api*
+
+All functions are in `require("todo-sidebar")`.
+
+    toggle()            Open or close the sidebar.
+    open()              Open (or focus) the sidebar.
+    close()             Close the sidebar.
+    add_item()          Prompt for a new item.
+    add_text({text})    Add an item without prompting. Returns `true` if
+                        it was added.
+    edit_item()         Edit the item under the cursor.
+    delete_item()       Delete the item under the cursor.
+    toggle_check()      Toggle done for the item under the cursor.
+    toggle_pin()        Toggle pinned for the item under the cursor.
+    move_up()           Move the item under the cursor up.
+    move_down()         Move the item under the cursor down.
+    clear_completed()   Remove all completed items.
+    undo()              Undo the last change.
+    redo()              Redo the last undone change.
+    show_help()         Toggle the help menu.
+    render()            Redraw the sidebar.
+
+==============================================================================
+7. HIGHLIGHTS                                        *todo-sidebar-highlights*
+
+    Group                 Default link   Used for ~
+    TodoSidebarDone       Comment        Completed items
+    TodoSidebarPinned     Special        Pinned items
+    TodoSidebarNormal     (none)         Other items
+    TodoSidebarTitle      FloatTitle     Window title
+    TodoSidebarHint       Comment        Help hint in the bottom border
+
+The links for the first three can be changed with the `highlights` option.
+A group defined by your colorscheme or with |:highlight| takes precedence
+over the plugin's link. Links are restored after a |:colorscheme| change.
+
+==============================================================================
+8. STORAGE                                              *todo-sidebar-storage*
+
+Items are stored as a JSON list. Each item has an `id`, `text`, `done`,
+`pinned` and `created` (Unix time) field.
+
+Saves are atomic: the list is written to a temporary file which is then
+renamed over the storage file, so a crash can't leave a half-written file.
+
+Several Neovim instances can share a list. Before each change, the plugin
+checks whether the file was modified by another instance and reloads it if
+so, so changes made elsewhere are not overwritten.
+
+If the file can't be parsed, a warning is shown and the plugin starts with
+an empty list (or keeps the one it already has in memory). The broken file
+is replaced at the next change.
+
+==============================================================================
+9. HEALTH                                                *todo-sidebar-health*
+
+`:checkhealth todo-sidebar` reports the Neovim version, whether `setup()`
+was called, the scope and storage file in use, and whether the storage file
+and its directory can be read and written.
+
+ vim:tw=78:ts=8:ft=help:norl:

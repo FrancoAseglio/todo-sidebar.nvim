@@ -4,21 +4,25 @@ A lightweight, persistent TODO sidebar for Neovim that helps you manage tasks wi
 
 ## ✨ Features
 
-- **Floating Sidebar**: Clean, minimal floating window that doesn't interfere with your workflow
-- **Persistent Storage**: TODOs are automatically saved to disk and restored between sessions
-- **Task Management**: Check off completed items, pin important tasks, and organize your workflow
-- **Intuitive Controls**: Simple keyboard shortcuts for all operations
-- **Clear Completed**: Quickly remove all completed items with one command
-- **Undo Support**: Undo deletions, edits, and clear operations (stores last 10 operations)
-- **Auto-close**: Sidebar closes automatically when you navigate away
-- **Auto-resize**: Window automatically repositions when terminal is resized
-- **Smart Help**: Help menu auto-shows when list is empty, toggles on demand
-- **Delete Confirmation**: Optional confirmation before deleting items (configurable)
-- **Custom Keymaps**: Fully configurable keyboard shortcuts
-- **Custom Highlights**: Configurable color schemes for different TODO states
-- **Text Truncation**: Long TODOs are automatically truncated to fit sidebar width
-- **Error Handling**: Robust error handling with user-friendly notifications
-- **Input Validation**: Protects against invalid inputs and edge cases
+- **Floating Sidebar**: Clean, minimal floating window that fits between your tabline and statusline
+- **Persistent Storage**: TODOs are saved to disk automatically and restored between sessions
+- **Safe Across Instances**: Several Neovim instances can share a list without overwriting each other's changes
+- **Global or Per-Project Lists**: One list for everything, or a separate list for each project (git root)
+- **Task Management**: Check off, pin, reorder and edit items
+- **Undo / Redo**: Every change can be undone and redone (last 50 by default)
+- **Command Line**: `:TodoSidebar add buy milk` adds an item without opening the sidebar
+- **Smart Help**: Help menu auto-shows when the list is empty and always lists your actual keymaps
+- **Long Items**: Truncated with `…` to fit, or wrapped in full with `wrap = true`
+- **Themeable**: Own highlight groups (`TodoSidebarDone`, …) that colorschemes and `:highlight` can style
+- **Fully Configurable**: Keymaps (each can be disabled), position, width, border, icons and more
+- **Lazy by Design**: `setup()` does no disk I/O; everything loads the first time you use the sidebar
+- **Health Check**: `:checkhealth todo-sidebar` diagnoses storage and setup problems
+- **Docs**: Full reference in `:help todo-sidebar`
+
+## 📋 Requirements
+
+- Neovim **0.10** or newer
+- A [Nerd Font](https://www.nerdfonts.com/) for the default pin icon (or set `pin_icon` to any character)
 
 ## 🚀 Quick Start
 
@@ -29,9 +33,9 @@ A lightweight, persistent TODO sidebar for Neovim that helps you manage tasks wi
 ```lua
 {
   "FrancoAseglio/todo-sidebar.nvim",
-  config = function()
-    require("todo-sidebar").setup()
-  end,
+  cmd = "TodoSidebar",
+  keys = { { "<leader>td", desc = "Toggle TODO Sidebar" } },
+  opts = {},
 }
 ```
 
@@ -56,8 +60,8 @@ lua << EOF
 EOF
 ```
 
-2. Press `<leader>td` to toggle the TODO sidebar
-3. Use `?` to see all available commands
+2. Press `<leader>td` (or run `:TodoSidebar`) to toggle the TODO sidebar
+3. Press `?` in the sidebar to see all available keys
 
 ## ⚙️ Configuration
 
@@ -69,33 +73,43 @@ require("todo-sidebar").setup({
   position = "right",        -- Sidebar position: "left" or "right"
   border = "rounded",        -- Border style: "rounded", "single", "double", "solid", "shadow", "none"
   title = " CHECK LIST ",    -- Title displayed at the top of the window
-  persist_file = vim.fn.stdpath("data") .. "/todo_sidebar.json", -- Storage file path
-  pin_icon = "",          -- Icon for pinned items
+  scope = "global",          -- "global" (one list) or "project" (one list per project)
+  persist_file = vim.fn.stdpath("data") .. "/todo_sidebar.json", -- Storage file (global scope)
+  project_dir = vim.fn.stdpath("data") .. "/todo-sidebar",       -- Storage directory (project scope)
+  root_markers = { ".git" }, -- What marks a project root (project scope)
+  pin_icon = " ",          -- Icon for pinned items
+  wrap = false,              -- Wrap long items instead of truncating them
   confirm_delete = true,     -- Ask for confirmation before deleting items
   auto_show_help = true,     -- Automatically show help when list is empty
+  undo_levels = 50,          -- How many changes can be undone
 
-  -- Custom highlight groups
+  -- Highlight groups that the plugin's own groups link to
   highlights = {
-    done = "Comment",        -- Highlight for completed TODOs
-    pinned = "Special",      -- Highlight for pinned TODOs
-    normal = nil,            -- Highlight for normal TODOs (nil = default)
+    done = "Comment",        -- TodoSidebarDone
+    pinned = "Special",      -- TodoSidebarPinned
+    normal = nil,            -- TodoSidebarNormal (nil = no highlight)
   },
 
-  -- Custom keymaps
+  -- Keymaps (set any of them to false to disable it)
   keymaps = {
     toggle = "<leader>td",   -- Global toggle keymap
-    quit = "q",
-    toggle_check = "x",
     add = "a",
     delete = "d",
-    pin = "p",
     edit = "e",
-    help = "?",
+    toggle_check = "x",
+    pin = "p",
+    move_up = "K",
+    move_down = "J",
     clear_completed = "c",
     undo = "u",
+    redo = "<C-r>",
+    quit = "q",
+    help = "?",
   },
 })
 ```
+
+The options are annotated with LuaLS types (`TodoSidebar.Config`), so your editor can complete and check them.
 
 ### Configuration Options
 
@@ -103,24 +117,33 @@ require("todo-sidebar").setup({
 |--------|------|---------|-------------|
 | `width` | `number` | `40` | Width of the sidebar window (20-200) |
 | `position` | `string` | `"right"` | Sidebar position: `"left"` or `"right"` |
-| `border` | `string` | `"rounded"` | Border style (any valid Neovim border) |
+| `border` | `string\|table` | `"rounded"` | Border style (any valid Neovim border). With `"none"` there is no title or help hint |
 | `title` | `string` | `" CHECK LIST "` | Window title text |
-| `persist_file` | `string` | `stdpath("data")/todo_sidebar.json` | Path to the storage file |
-| `pin_icon` | `string` | `""` | Icon for pinned items |
+| `scope` | `string` | `"global"` | `"global"` for one list, `"project"` for one list per project |
+| `persist_file` | `string` | `stdpath("data")/todo_sidebar.json` | Storage file in global scope |
+| `project_dir` | `string` | `stdpath("data")/todo-sidebar` | Directory for per-project storage files |
+| `root_markers` | `string[]` | `{ ".git" }` | Files or directories that mark a project root |
+| `pin_icon` | `string` | `" "` | Icon for pinned items |
+| `wrap` | `boolean` | `false` | Wrap long items instead of truncating them |
 | `confirm_delete` | `boolean` | `true` | Ask for confirmation before deleting |
 | `auto_show_help` | `boolean` | `true` | Auto-show help when list is empty |
-| `highlights.done` | `string` | `"Comment"` | Highlight group for completed TODOs |
-| `highlights.pinned` | `string` | `"Special"` | Highlight group for pinned TODOs |
-| `highlights.normal` | `string\|nil` | `nil` | Highlight group for normal TODOs |
-| `keymaps.*` | `string` | Various | Customizable keybindings (see below) |
+| `undo_levels` | `number` | `50` | How many changes can be undone |
+| `highlights.done` | `string` | `"Comment"` | Group `TodoSidebarDone` links to |
+| `highlights.pinned` | `string` | `"Special"` | Group `TodoSidebarPinned` links to |
+| `highlights.normal` | `string\|nil` | `nil` | Group `TodoSidebarNormal` links to |
+| `keymaps.*` | `string\|false` | Various | Keybindings (see below); `false` disables one |
+
+### Per-Project Lists
+
+With `scope = "project"`, the sidebar shows the list for the project containing the current working directory. The project root is the nearest parent directory containing one of the `root_markers` (`.git` by default), falling back to the working directory itself. The project name is shown in the window title, and the list switches automatically when you `:cd` into another project.
 
 ## 🎮 Usage
 
-### Default Keybindings
+### Global Keybinding
 
 | Key | Action | Description |
 |-----|--------|-------------|
-| `<leader>td` | Toggle Sidebar | Opens/closes the TODO sidebar (global mapping) |
+| `<leader>td` | Toggle Sidebar | Opens/closes the TODO sidebar |
 
 ### Sidebar Keybindings
 
@@ -131,30 +154,61 @@ Once the sidebar is open, use these keys to manage your TODOs:
 | `a` | Add TODO | Create a new TODO item |
 | `x` | Toggle Check | Mark TODO as done/undone |
 | `d` | Delete TODO | Remove the selected TODO item (with confirmation) |
-| `p` | Toggle Pin | Pin/unpin TODO (pinned items appear at the top) |
 | `e` | Edit TODO | Edit the text of the selected TODO |
+| `p` | Toggle Pin | Pin/unpin TODO (pinned items appear at the top) |
+| `K` / `J` | Move Up / Down | Reorder items (pinned and unpinned items stay in their own groups) |
 | `c` | Clear Done | Remove all completed TODOs |
-| `u` | Undo | Undo last delete, edit, or clear operation |
+| `u` | Undo | Undo the last change |
+| `<C-r>` | Redo | Redo the last undone change |
 | `q` | Quit | Close the sidebar |
 | `?` | Help Menu | Toggle the help menu display |
 
 **Note:** All keybindings are customizable via the `keymaps` configuration option.
 
+### Commands
+
+| Command | Description |
+|---------|-------------|
+| `:TodoSidebar` | Toggle the sidebar (same as `:TodoSidebar toggle`) |
+| `:TodoSidebar open` / `close` | Open (or focus) / close the sidebar |
+| `:TodoSidebar add [text]` | Add an item; prompts for the text if none is given |
+| `:TodoSidebar clear` | Remove all completed items |
+| `:TodoSidebar undo` / `redo` | Undo / redo the last change |
+
+The command works even if `setup()` was never called (defaults are used).
+
+### Highlight Groups
+
+| Group | Default link | Used for |
+|-------|--------------|----------|
+| `TodoSidebarDone` | `Comment` | Completed items |
+| `TodoSidebarPinned` | `Special` | Pinned items |
+| `TodoSidebarNormal` | (none) | Other items |
+| `TodoSidebarTitle` | `FloatTitle` | Window title |
+| `TodoSidebarHint` | `Comment` | Help hint in the bottom border |
+
+Groups defined by your colorscheme or with `:highlight` take precedence over these links.
+
 ### TODO Item Features
 
 - **Checkboxes**: Visual indicators (☐/☑) for completed/pending tasks
 - **Pinning**: Pin important tasks with  indicator to keep them at the top of your list
-- **Unique IDs**: Each TODO gets a unique numeric ID for easy reference
+- **Reordering**: Move items up and down within their group
+- **Numbering**: Items are numbered by their position in the list
 - **Persistence**: All TODOs are automatically saved and restored between sessions
 - **Highlighting**: Completed items are dimmed, pinned items are highlighted
 
 ## 📁 File Storage
 
-TODOs are stored as JSON in your Neovim data directory. To find the exact location:
+TODOs are stored as JSON in your Neovim data directory. `:checkhealth todo-sidebar` shows the exact file in use. In global scope it is:
 
 ```lua
 :lua print(vim.fn.stdpath("data") .. "/todo_sidebar.json")
 ```
+
+In project scope, each project gets its own file in `project_dir`, named after the project's path.
+
+Saves are atomic (written to a temporary file, then renamed), so a crash can't leave a half-written file. When another Neovim instance changes the file, the sidebar picks up the change before your next action instead of overwriting it.
 
 The JSON format is simple and human-readable:
 ```json
@@ -178,26 +232,28 @@ The JSON format is simple and human-readable:
 
 ## 🔧 Troubleshooting
 
+Start with `:checkhealth todo-sidebar`: it checks your Neovim version, whether `setup()` ran, which storage file is in use and whether it can be read and written.
+
 ### Plugin doesn't load
 - Ensure the plugin is properly installed via your package manager
-- Check for errors with `:checkhealth`
+- Check that you're on Neovim 0.10 or newer: `:version`
 - Verify the plugin is in your runtime path: `:lua print(vim.inspect(vim.api.nvim_list_runtime_paths()))`
 
 ### TODOs not persisting
-- Check that the data directory is writable: `:lua print(vim.fn.stdpath("data"))`
-- Verify file permissions on the storage file
+- Run `:checkhealth todo-sidebar` to see the storage file and whether its directory is writable
 - Check for error messages when the plugin saves (`:messages`)
+- With `scope = "project"`, remember each project has its own list: check the title for the project name
 
 ### Window doesn't appear
-- Try running `:lua require("todo-sidebar").open()` directly to see error messages
+- Try `:TodoSidebar open` to see error messages
 - Check your `<leader>` key is set correctly: `:echo mapleader`
 - Verify there are no conflicting keybindings: `:verbose nmap <leader>td`
 
-### Invalid JSON error on startup
+### Invalid JSON error
 If you see an "Invalid JSON in save file" warning:
-1. The plugin will automatically start fresh with an empty TODO list
-2. Your old file is not deleted, so you can recover it if needed
-3. Check the file manually: `:!cat $(lua print(vim.fn.stdpath("data") .. "/todo_sidebar.json"))`
+1. The plugin starts with an empty list (or keeps the list it already has in memory)
+2. Your old file is not deleted until the next change is saved, so copy it somewhere first if you want to recover it
+3. Check the file manually: `:checkhealth todo-sidebar` shows its path
 
 ### Character encoding issues
 - Ensure your Neovim is compiled with UTF-8 support
@@ -211,9 +267,20 @@ Contributions are welcome! Please feel free to submit issues, feature requests, 
 
 1. Fork and clone the repository
 2. Make your changes in a feature branch
-3. Test thoroughly with your Neovim setup
+3. Run the test suite (`make test`) and add tests for new behavior
 4. Ensure code follows the existing style (use LuaLS annotations)
 5. Submit a pull request with a clear description
+
+### Running Tests
+
+The test suite has no dependencies beyond Neovim itself:
+
+```sh
+make test                  # run all specs
+make test FILTER=todo      # only specs whose filename contains "todo"
+```
+
+Specs live in `tests/*_spec.lua` and use a small built-in runner (`describe`, `it`, `before_each`). `tests/helpers.lua` gives each test an isolated storage file and stubs `vim.ui.input` and `vim.notify`, so prompts can be answered with `h.answer("y")` and notifications checked with `h.notified("...")`. Tests also run in CI on Neovim 0.10, stable and nightly.
 
 ### Code Style Guidelines
 - Use LuaDoc annotations (`---@param`, `---@return`) for all public functions
