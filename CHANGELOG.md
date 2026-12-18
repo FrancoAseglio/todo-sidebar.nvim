@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Undo messages now name the undone change (e.g. "Undid delete")
 - Help menu text updated from "Show Help" to "Toggle Help" for better clarity
 - Pin icon is now configurable
-- Help menu now includes new `c` (clear) and `u` (undo) commands
+- Help menu now includes the new `c` (clear) command; moving, undo and redo are left out since they follow Vim conventions
 - **Major codebase refactoring**: Modularized into focused, single-responsibility modules
   - Created `actions.lua` (119 lines) for all user action handlers
   - Created `ui.lua` (87 lines) for reusable UI helpers and common patterns

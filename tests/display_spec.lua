@@ -107,18 +107,25 @@ describe("display", function()
 			h.eq({}, help_box(display.get_display_lines()))
 		end)
 
-		it("lists every default keymap", function()
+		it("lists the plugin's own keymaps", function()
 			local text = table.concat(help_box(display.get_display_lines()), "\n")
-			for _, key in ipairs({ "a", "d", "e", "x", "p", "K", "J", "c", "u", "<C-r>", "q", "?" }) do
+			for _, key in ipairs({ "a", "d", "e", "x", "p", "c", "q", "?" }) do
 				h.ok(text:find("│ " .. vim.pesc(key) .. "%s+→ "), "missing key " .. key)
 			end
 		end)
 
+		it("leaves out keys that follow Vim conventions (move, undo, redo)", function()
+			local text = table.concat(help_box(display.get_display_lines()), "\n")
+			for _, word in ipairs({ "Move", "Undo", "Redo" }) do
+				h.ok(not text:find(word, 1, true), word .. " should not be listed")
+			end
+		end)
+
 		it("shows custom keymaps and omits disabled ones", function()
-			h.reset({ keymaps = { add = "<leader>na", undo = false } })
+			h.reset({ keymaps = { add = "<leader>na", delete = false } })
 			local text = table.concat(help_box(h.mod("display").get_display_lines()), "\n")
 			h.ok(text:find("<leader>na → Add New ToDo", 1, true))
-			h.ok(not text:find("Undo", 1, true))
+			h.ok(not text:find("Delete", 1, true))
 		end)
 
 		it("draws a box with equal-width lines", function()

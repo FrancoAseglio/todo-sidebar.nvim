@@ -21,18 +21,15 @@ local function center(text)
 	return string.rep(" ", padding) .. text
 end
 
--- Help menu entries: { keymap config key, description }
+-- Help menu entries: { keymap config key, description }.
+-- Moving (K/J) and undo/redo (u/<C-r>) are left out: they follow Vim conventions.
 local HELP_ENTRIES = {
 	{ "add", "Add New ToDo" },
 	{ "delete", "Delete ToDo" },
 	{ "edit", "Edit Text" },
 	{ "toggle_check", "Mark Done" },
 	{ "pin", "Pin/UnPin" },
-	{ "move_up", "Move Up" },
-	{ "move_down", "Move Down" },
 	{ "clear_completed", "Clear Done" },
-	{ "undo", "Undo Action" },
-	{ "redo", "Redo Action" },
 	{ "quit", "Quit" },
 	{ "help", "Toggle Help" },
 }

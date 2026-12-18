@@ -129,7 +129,8 @@ highlights ~
 4. KEYMAPS                                              *todo-sidebar-keymaps*
 
 Set in `keymaps` in the configuration. Any keymap can be set to `false` to
-disable it. The help menu (`?`) always shows the keys actually in use.
+disable it. The help menu (`?`) shows the keys actually in use, except
+for moving, undo and redo, which follow Vim conventions.
 
     Option            Default       Action ~
     toggle            <leader>td    Toggle the sidebar (global mapping)
