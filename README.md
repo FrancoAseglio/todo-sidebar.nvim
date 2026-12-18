@@ -2,6 +2,8 @@
 
 A lightweight, persistent TODO sidebar for Neovim that helps you manage tasks without leaving your editor.
 
+![TODO Sidebar next to a Lua file: a pinned item at the top, two completed items dimmed at the bottom, long items cut off with an ellipsis](assets/screenshots/overview.png)
+
 ## ✨ Features
 
 - **Floating Sidebar**: Clean, minimal floating window that fits between your tabline and statusline
@@ -165,6 +167,10 @@ Once the sidebar is open, use these keys to manage your TODOs:
 
 **Note:** All keybindings are customizable via the `keymaps` configuration option.
 
+| Adding an item | Help menu on an empty list |
+|:---:|:---:|
+| ![The "New TODO:" prompt in the command line while the sidebar is open](assets/screenshots/add.png) | ![An empty sidebar showing "All clear — enjoy the calm!" and the help menu with the sidebar keys](assets/screenshots/help.png) |
+
 ### Commands
 
 | Command | Description |
@@ -281,6 +287,15 @@ make test FILTER=todo      # only specs whose filename contains "todo"
 ```
 
 Specs live in `tests/*_spec.lua` and use a small built-in runner (`describe`, `it`, `before_each`). `tests/helpers.lua` gives each test an isolated storage file and stubs `vim.ui.input` and `vim.notify`, so prompts can be answered with `h.answer("y")` and notifications checked with `h.notified("...")`. Tests also run in CI on Neovim 0.10, stable and nightly.
+
+### Updating the Screenshots
+
+The README screenshots are generated, so they can be refreshed whenever the UI changes. `scripts/screenshots/render.py` starts Neovim with a demo setup (`scripts/screenshots/demo.lua`), captures its screen through the UI protocol, and draws PNGs into `assets/screenshots/`. It needs Python with `msgpack` and `pillow`, and Hack Nerd Font (set `SCREENSHOT_FONT_DIR` if it isn't in `~/Library/Fonts`):
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install msgpack pillow
+.venv/bin/python scripts/screenshots/render.py
+```
 
 ### Code Style Guidelines
 - Use LuaDoc annotations (`---@param`, `---@return`) for all public functions
