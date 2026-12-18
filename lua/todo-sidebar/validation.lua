@@ -39,16 +39,31 @@ function M.is_confirmed(input)
 	return lower == "y" or lower == "yes"
 end
 
---- Truncates text for display purposes
+--- Truncates text to a maximum display width, appending "…" if it was cut.
+--- UTF-8 aware: never splits a multi-byte character, and accounts for wide chars.
 --- @param text string Text to truncate
---- @param max_length number Maximum length
+--- @param max_width number Maximum display width (including the ellipsis)
 --- @return string Truncated text with ellipsis if needed
-function M.truncate_for_display(text, max_length)
-	if #text <= max_length then
+function M.truncate_for_display(text, max_width)
+	if vim.fn.strdisplaywidth(text) <= max_width then
 		return text
 	end
+	if max_width <= 1 then
+		return "…"
+	end
 
-	return text:sub(1, max_length) .. "..."
+	local parts = {}
+	local width = 0
+	for i = 0, vim.fn.strchars(text) - 1 do
+		local char = vim.fn.strcharpart(text, i, 1)
+		local char_width = vim.fn.strdisplaywidth(char)
+		if width + char_width > max_width - 1 then
+			break
+		end
+		table.insert(parts, char)
+		width = width + char_width
+	end
+	return table.concat(parts) .. "…"
 end
 
 return M

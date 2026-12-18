@@ -30,7 +30,9 @@ end
 --- @param prompt_config table Configuration for vim.ui.input
 --- @param callback function Callback that receives (success, value_or_error)
 function M.prompt_with_validation(prompt_config, callback)
+	window.set_prompt_active(true)
 	vim.ui.input(prompt_config, function(input)
+		window.set_prompt_active(false)
 		if not input or input == "" then
 			return
 		end
@@ -49,9 +51,11 @@ end
 --- @param message string The question to ask
 --- @param on_confirm function Callback to execute if confirmed
 function M.confirm(message, on_confirm)
+	window.set_prompt_active(true)
 	vim.ui.input({
 		prompt = message .. " (y/N): ",
 	}, function(input)
+		window.set_prompt_active(false)
 		if validation.is_confirmed(input) then
 			on_confirm()
 		end
